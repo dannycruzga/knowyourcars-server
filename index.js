@@ -110,6 +110,17 @@ const validateCar = (car) => {
   return schema.validate(car);
 };
 
+app.get("/api/cars/:id", (req, res) => {
+  const car = cars.find((c) => c._id === parseInt(req.params.id));
+
+  if (!car) {
+    res.status(404).send("Car not found");
+    return;
+  }
+
+  res.send(car);
+});
+
 app.post("/api/cars", upload.single("img"), (req, res) => {
   const result = validateCar(req.body);
 
@@ -133,6 +144,48 @@ app.post("/api/cars", upload.single("img"), (req, res) => {
   }
 
   cars.push(car);
+
+  res.status(200).send(car);
+});
+
+app.put("/api/cars/:id", upload.single("img"), (req, res) => {
+  const car = cars.find((c) => c._id === parseInt(req.params.id));
+
+  if (!car) {
+    res.status(404).send("Car not found");
+    return;
+  }
+
+  const result = validateCar(req.body);
+
+  if (result.error) {
+    res.status(400).send(result.error.details[0].message);
+    return;
+  }
+
+  car.brand = result.value.brand;
+  car.model = result.value.model;
+  car.year = result.value.year;
+  car.price = result.value.price;
+  car.type = result.value.type;
+
+  if (req.file) {
+    car.main_image = "images/" + req.file.filename;
+  }
+
+  res.status(200).send(car);
+});
+
+app.delete("/api/cars/:id", (req, res) => {
+  const car = cars.find((c) => c._id === parseInt(req.params.id));
+
+  if (!car) {
+    res.status(404).send("Car not found");
+    return;
+  }
+
+  const index = cars.indexOf(car);
+  cars.splice(index, 1);
 
   res.status(200).send(car);
 });
