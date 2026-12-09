@@ -6,6 +6,13 @@ const app = express();
 app.use(express.static("public"));
 app.use(express.json());
 app.use(cors());
+require("dotenv").config();
+const mongoose = require("mongoose");
+const Car = require("./models/Car");
+
+mongoose.connect(process.env.MONGO_URI)
+  .then(() => console.log("Connected to MongoDB"))
+  .catch((err) => console.log(err));
 
 const storage = multer.diskStorage({
     destination: (req, file, cb) => {
@@ -93,7 +100,9 @@ let cars = [
   },
 ];
 
-app.get("/api/cars", (req, res) => {
+
+app.get("/api/cars", async (req, res) => {
+    const cars = await Car.find();
     res.send(cars);
 });
 
@@ -110,28 +119,55 @@ const validateCar = (car) => {
   return schema.validate(car);
 };
 
-app.get("/api/cars/:id", (req, res) => {
-  const car = cars.find((c) => c._id === parseInt(req.params.id));
+app.get("/api/cars/:id", async (req, res) => {
+  const car = await Car.findById(req.params.id);
 
   if (!car) {
-    res.status(404).send("Car not found");
-    return;
+    return res.status(404).send("Car not found");
   }
 
   res.send(car);
 });
 
-app.post("/api/cars", upload.single("img"), (req, res) => {
+app.post("/api/cars", upload.single("img"), async (req, res) => {
   const result = validateCar(req.body);
 
   if (result.error) {
-    console.log("Error in validation");
     res.status(400).send(result.error.details[0].message);
     return;
   }
 
-  const car = {
-    _id: cars.length + 1,
+  if (!req.file) {
+    res.status(400).send("Car image is required");
+    return;
+  }
+
+  const car = new Car({
+    brand: result.value.brand,
+    model: result.value.model,
+    year: result.value.year,
+    price: result.value.price,
+    type: result.value.type,
+    main_image: "images/" + req.file.filename,
+  });
+
+  try {
+    const newCar = await car.save();
+    res.status(200).send(newCar);
+  } catch (error) {
+    res.status(500).send("Error adding car");
+  }
+});
+
+app.put("/api/cars/:id", upload.single("img"), async (req, res) => {
+  const result = validateCar(req.body);
+
+  if (result.error) {
+    res.status(400).send(result.error.details[0].message);
+    return;
+  }
+
+  const fieldsToUpdate = {
     brand: result.value.brand,
     model: result.value.model,
     year: result.value.year,
@@ -140,54 +176,38 @@ app.post("/api/cars", upload.single("img"), (req, res) => {
   };
 
   if (req.file) {
-    car.main_image = "images/" + req.file.filename;
+    fieldsToUpdate.main_image = "images/" + req.file.filename;
   }
 
-  cars.push(car);
+  try {
+    const car = await Car.findByIdAndUpdate(req.params.id, fieldsToUpdate, {
+      new: true,
+      runValidators: true,
+    });
 
-  res.status(200).send(car);
+    if (!car) {
+      return res.status(404).send("Car not found");
+    }
+
+    res.status(200).send(car);
+    } catch (error) {
+      res.status(400).send("Error updating car");
+  }
 });
 
-app.put("/api/cars/:id", upload.single("img"), (req, res) => {
-  const car = cars.find((c) => c._id === parseInt(req.params.id));
+app.delete("/api/cars/:id", async (req, res) => {
+  try {
+    const car = await Car.findByIdAndDelete(req.params.id);
 
-  if (!car) {
-    res.status(404).send("Car not found");
-    return;
+    if (!car) {
+      res.status(404).send("Car not found");
+      return;
+    }
+
+    res.status(200).send(car);
+  } catch (error) {
+    res.status(400).send("Error deleting car");
   }
-
-  const result = validateCar(req.body);
-
-  if (result.error) {
-    res.status(400).send(result.error.details[0].message);
-    return;
-  }
-
-  car.brand = result.value.brand;
-  car.model = result.value.model;
-  car.year = result.value.year;
-  car.price = result.value.price;
-  car.type = result.value.type;
-
-  if (req.file) {
-    car.main_image = "images/" + req.file.filename;
-  }
-
-  res.status(200).send(car);
-});
-
-app.delete("/api/cars/:id", (req, res) => {
-  const car = cars.find((c) => c._id === parseInt(req.params.id));
-
-  if (!car) {
-    res.status(404).send("Car not found");
-    return;
-  }
-
-  const index = cars.indexOf(car);
-  cars.splice(index, 1);
-
-  res.status(200).send(car);
 });
 
 app.listen(3001, () => {
